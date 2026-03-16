@@ -1,0 +1,100 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-sukoon-beige text-sukoon-charcoal font-sans antialiased selection:bg-sukoon-saffron selection:text-white relative;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.04;
+    z-index: 9999;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-serif tracking-tight;
+  }
+}
+
+.heading-xl {
+  @apply text-5xl md:text-7xl font-serif tracking-tight leading-tight;
+}
+
+.heading-lg {
+  @apply text-3xl md:text-5xl font-serif leading-tight;
+}
+
+.heading-md {
+  @apply text-2xl md:text-3xl font-serif;
+}
+
+.container-custom {
+  @apply max-w-7xl mx-auto px-6 md:px-12;
+}
+
+/* Premium Design Utilities */
+.glass {
+  @apply bg-white bg-opacity-60 backdrop-blur-xl border border-white border-opacity-30 shadow-xl;
+}
+
+.glass-dark {
+  @apply bg-sukoon-charcoal bg-opacity-70 backdrop-blur-md border border-white border-opacity-10 shadow-2xl;
+}
+
+.floating {
+  @apply shadow-floating hover:shadow-floating-hover transition-all duration-700;
+}
+
+/* Custom transitions and utility classes for magazine feel */
+.editorial-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 1.5rem;
+}
+
+.img-zoom {
+  @apply overflow-hidden;
+}
+
+.img-zoom img {
+  @apply transition-transform duration-700 ease-in-out;
+}
+
+.img-zoom:hover img {
+  @apply scale-105;
+}
+
+.btn-primary {
+  @apply bg-sukoon-saffron text-white px-10 py-5 rounded-full transition-all duration-500 hover:bg-sukoon-charcoal hover:text-white hover:shadow-2xl active:scale-95 text-[10px] uppercase tracking-[0.4em] font-black;
+}
+
+.btn-secondary {
+  @apply border-2 border-sukoon-charcoal text-sukoon-charcoal px-10 py-5 rounded-full transition-all duration-500 hover:bg-sukoon-charcoal hover:text-white hover:shadow-xl active:scale-95 text-[10px] uppercase tracking-[0.4em] font-black;
+}
+
+/* Scroll progress indicator */
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  background: theme('colors.sukoon.saffron');
+  z-index: 1000;
+  width: 0%;
+}
