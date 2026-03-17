@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { db, storage } from '../../lib/firebase';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Save, Loader2, Check, Info, Layout, Type, Image as ImageIcon, Sparkles, Eye, Share2 } from 'lucide-react';
+import { Save, Loader2, Check, Info, Layout, Type, Image as ImageIcon, Sparkles, Eye, Share2, Upload, X } from 'lucide-react';
 
 const ManageContent = () => {
     const [activeTab, setActiveTab] = useState('home');
@@ -10,6 +11,10 @@ const ManageContent = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saveStatus, setSaveStatus] = useState('idle'); // idle, success, error
+    const [uploadProgress, setUploadProgress] = useState({});
+    const [isUploading, setIsUploading] = useState({});
+    const [useUrl, setUseUrl] = useState({});
+    const [errorMessage, setErrorMessage] = useState('');
 
     const tabs = [
         { id: 'home', label: 'Home Page', icon: Layout },
@@ -49,6 +54,48 @@ const ManageContent = () => {
             newCategories[index] = { ...newCategories[index], [field]: value };
             handleChange('categories', newCategories);
         }
+    };
+
+    const handleImageUpload = (field, file, isCategory = false, index = null) => {
+        if (!file) return;
+
+        const uploadId = isCategory ? `cat-${index}` : field;
+        
+        setIsUploading(prev => ({ ...prev, [uploadId]: true }));
+        setUploadProgress(prev => ({ ...prev, [uploadId]: 0 }));
+        setErrorMessage('');
+
+        const path = isCategory ? `content/categories/${Date.now()}_${file.name}` : `content/hero/${Date.now()}_${file.name}`;
+        const storageRef = ref(storage, path);
+        const uploadTask = uploadBytesResumable(storageRef, file);
+
+        uploadTask.on('state_changed',
+            (snapshot) => {
+                const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                setUploadProgress(prev => ({ ...prev, [uploadId]: Math.round(progress) }));
+            },
+            (error) => {
+                console.error("Upload failed", error);
+                setIsUploading(prev => ({ ...prev, [uploadId]: false }));
+                if (error.code === 'storage/unauthorized') {
+                    setErrorMessage("Upload denied. Please ensure you are logged in as an admin.");
+                } else if (error.message.includes('CORS')) {
+                    setErrorMessage("CORS Error: Your Firebase Storage needs to allow uploads from localhost. See the 'CORS Fix' guide below.");
+                } else {
+                    setErrorMessage(`Upload failed: ${error.message}. Ensure Firebase Storage is enabled.`);
+                }
+            },
+            () => {
+                getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
+                    if (isCategory) {
+                        handleCategoryChange(index, 'img', downloadURL);
+                    } else {
+                        handleChange(field, downloadURL);
+                    }
+                    setIsUploading(prev => ({ ...prev, [uploadId]: false }));
+                });
+            }
+        );
     };
 
     const handleSave = async () => {
@@ -117,26 +164,78 @@ const ManageContent = () => {
                                 className="w-full bg-transparent border-none focus:ring-0 p-0 text-lg font-serif resize-none"
                             ></textarea>
                         </div>
-                        <div className="group border-b border-sukoon-charcoal border-opacity-10 focus-within:border-sukoon-clay transition-all py-3">
-                            <label className="text-[10px] uppercase tracking-[0.2em] font-bold text-sukoon-charcoal text-opacity-30 mb-2 block">Hero Background Image URL</label>
-                            <input
-                                type="text"
-                                value={content.heroImage || ''}
-                                onChange={(e) => handleChange('heroImage', e.target.value)}
-                                placeholder="https://images.unsplash.com/..."
-                                className="w-full bg-transparent border-none focus:ring-0 p-0 text-lg font-serif"
-                            />
-                            {content.heroImage && (
-                                <div className="mt-4 aspect-video w-full overflow-hidden bg-sukoon-beige relative border border-sukoon-charcoal border-opacity-10">
-                                    <img 
-                                        src={content.heroImage} 
-                                        alt="Hero Preview" 
-                                        className="w-full h-full object-cover filter brightness-90" 
-                                        onError={(e) => {
-                                            e.target.onerror = null;
-                                            e.target.src = "https://images.unsplash.com/photo-1543007630-9710e4a00a20?q=80&w=2000&auto=format&fit=crop";
-                                        }}
+                        <div className="space-y-4">
+                            <div className="flex justify-between items-center">
+                                <label className="text-[10px] uppercase tracking-[0.2em] font-bold text-sukoon-charcoal text-opacity-30 block">Hero Background Image</label>
+                                <button
+                                    onClick={() => setUseUrl(prev => ({ ...prev, hero: !prev.hero }))}
+                                    className="text-[9px] uppercase tracking-widest font-bold text-sukoon-clay border-b border-sukoon-clay border-opacity-20 pb-0.5 hover:opacity-70 transition-all"
+                                >
+                                    {useUrl.hero ? "Switch to Upload" : "Use Image URL"}
+                                </button>
+                            </div>
+                            
+                            {useUrl.hero ? (
+                                <div className="group border-b border-sukoon-charcoal border-opacity-10 focus-within:border-sukoon-clay transition-all py-3">
+                                    <input
+                                        type="text"
+                                        value={content.heroImage || ''}
+                                        onChange={(e) => handleChange('heroImage', e.target.value)}
+                                        placeholder="https://images.unsplash.com/..."
+                                        className="w-full bg-transparent border-none focus:ring-0 p-0 text-lg font-serif"
                                     />
+                                </div>
+                            ) : (
+                                <div className="relative group">
+                                    {!content.heroImage && !isUploading.heroImage ? (
+                                        <div className="relative">
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={(e) => handleImageUpload('heroImage', e.target.files[0])}
+                                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                            />
+                                            <div className="border-2 border-dashed border-sukoon-charcoal border-opacity-10 py-12 flex flex-col items-center justify-center gap-4 group-hover:border-sukoon-clay transition-all bg-sukoon-beige bg-opacity-10 rounded-lg">
+                                                <Upload size={24} className="text-sukoon-charcoal opacity-20 group-hover:text-sukoon-clay group-hover:opacity-100 transition-all" />
+                                                <p className="text-[10px] uppercase tracking-[0.2em] font-medium opacity-40">Choose editorial photography</p>
+                                            </div>
+                                        </div>
+                                    ) : isUploading.heroImage ? (
+                                        <div className="border border-sukoon-charcoal border-opacity-5 py-12 flex flex-col items-center justify-center gap-4 bg-white rounded-lg">
+                                            <div className="w-32 h-1 bg-sukoon-beige relative overflow-hidden">
+                                                <motion.div
+                                                    className="absolute top-0 left-0 h-full bg-sukoon-clay"
+                                                    initial={{ width: 0 }}
+                                                    animate={{ width: `${uploadProgress.heroImage}%` }}
+                                                />
+                                            </div>
+                                            <p className="text-[10px] uppercase tracking-[0.2em] font-bold text-sukoon-clay">Uploading... {uploadProgress.heroImage}%</p>
+                                        </div>
+                                    ) : (
+                                        <div className="relative aspect-video w-full overflow-hidden border border-sukoon-charcoal border-opacity-10 rounded-lg group">
+                                            <img 
+                                                src={content.heroImage} 
+                                                alt="Hero Preview" 
+                                                className="w-full h-full object-cover filter brightness-90 group-hover:scale-105 transition-transform duration-[2s]" 
+                                                onError={(e) => {
+                                                    e.target.onerror = null;
+                                                    e.target.src = "https://images.unsplash.com/photo-1543007630-9710e4a00a20?q=80&w=2000&auto=format&fit=crop";
+                                                }}
+                                            />
+                                            <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4">
+                                                <div className="relative">
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        onChange={(e) => handleImageUpload('heroImage', e.target.files[0])}
+                                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                                    />
+                                                    <button className="bg-white p-3 rounded-full text-sukoon-charcoal shadow-lg hover:bg-sukoon-clay hover:text-white transition-all"><Upload size={16} /></button>
+                                                </div>
+                                                <button onClick={() => handleChange('heroImage', '')} className="bg-white p-3 rounded-full text-sukoon-charcoal shadow-lg hover:bg-red-50 hover:text-red-500 transition-all"><X size={16} /></button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -213,30 +312,82 @@ const ManageContent = () => {
                                         ></textarea>
                                     </div>
 
-                                    <div className="group border-b border-sukoon-charcoal border-opacity-10 focus-within:border-sukoon-clay transition-all py-2">
-                                        <label className="text-[9px] uppercase tracking-[0.2em] font-bold text-sukoon-charcoal text-opacity-30 block">Image URL</label>
-                                        <input
-                                            type="text"
-                                            value={cat.img}
-                                            onChange={(e) => handleCategoryChange(idx, 'img', e.target.value)}
-                                            placeholder="https://images.unsplash.com/..."
-                                            className="w-full bg-transparent border-none focus:ring-0 p-0 text-sm font-serif"
-                                        />
-                                    </div>
-
-                                    {cat.img && (
-                                        <div className="aspect-[21/9] w-full overflow-hidden border border-sukoon-charcoal border-opacity-10">
-                                            <img 
-                                                src={cat.img} 
-                                                alt="Category Preview" 
-                                                className="w-full h-full object-cover filter brightness-90" 
-                                                onError={(e) => {
-                                                    e.target.onerror = null;
-                                                    e.target.src = "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1000&auto=format&fit=crop";
-                                                }}
-                                            />
+                                    <div className="space-y-4">
+                                        <div className="flex justify-between items-center">
+                                            <label className="text-[9px] uppercase tracking-[0.2em] font-bold text-sukoon-charcoal text-opacity-30 block">Category Image</label>
+                                            <button
+                                                type="button"
+                                                onClick={() => setUseUrl(prev => ({ ...prev, [`cat-${idx}`]: !prev[`cat-${idx}`] }))}
+                                                className="text-[9px] uppercase tracking-widest font-bold text-sukoon-clay border-b border-sukoon-clay border-opacity-20 pb-0.5 hover:opacity-70 transition-all"
+                                            >
+                                                {useUrl[`cat-${idx}`] ? "Switch to Upload" : "Use Image URL"}
+                                            </button>
                                         </div>
-                                    )}
+
+                                        {useUrl[`cat-${idx}`] ? (
+                                            <div className="group border-b border-sukoon-charcoal border-opacity-10 focus-within:border-sukoon-clay transition-all py-2">
+                                                <input
+                                                    type="text"
+                                                    value={cat.img}
+                                                    onChange={(e) => handleCategoryChange(idx, 'img', e.target.value)}
+                                                    placeholder="https://images.unsplash.com/..."
+                                                    className="w-full bg-transparent border-none focus:ring-0 p-0 text-sm font-serif"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div className="relative group">
+                                                {!cat.img && !isUploading[`cat-${idx}`] ? (
+                                                    <div className="relative">
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*"
+                                                            onChange={(e) => handleImageUpload('img', e.target.files[0], true, idx)}
+                                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                                        />
+                                                        <div className="border-2 border-dashed border-sukoon-charcoal border-opacity-10 py-10 flex flex-col items-center justify-center gap-3 group-hover:border-sukoon-clay transition-all bg-sukoon-beige bg-opacity-10 rounded-lg">
+                                                            <Upload size={20} className="text-sukoon-charcoal opacity-20" />
+                                                            <p className="text-[9px] uppercase tracking-[0.2em] font-medium opacity-40">Choose category visual</p>
+                                                        </div>
+                                                    </div>
+                                                ) : isUploading[`cat-${idx}`] ? (
+                                                    <div className="border border-sukoon-charcoal border-opacity-5 py-10 flex flex-col items-center justify-center gap-3 bg-white rounded-lg">
+                                                        <div className="w-24 h-1 bg-sukoon-beige relative overflow-hidden">
+                                                            <motion.div
+                                                                className="absolute top-0 left-0 h-full bg-sukoon-clay"
+                                                                initial={{ width: 0 }}
+                                                                animate={{ width: `${uploadProgress[`cat-${idx}`]}%` }}
+                                                            />
+                                                        </div>
+                                                        <p className="text-[9px] uppercase tracking-[0.2em] font-bold text-sukoon-clay">Uploading... {uploadProgress[`cat-${idx}`]}%</p>
+                                                    </div>
+                                                ) : (
+                                                    <div className="relative aspect-[21/9] w-full overflow-hidden border border-sukoon-charcoal border-opacity-10 rounded-lg group">
+                                                        <img 
+                                                            src={cat.img} 
+                                                            alt="Category Preview" 
+                                                            className="w-full h-full object-cover filter brightness-90 group-hover:scale-105 transition-transform duration-[2s]" 
+                                                            onError={(e) => {
+                                                                e.target.onerror = null;
+                                                                e.target.src = "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1000&auto=format&fit=crop";
+                                                            }}
+                                                        />
+                                                        <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4">
+                                                            <div className="relative">
+                                                                <input
+                                                                    type="file"
+                                                                    accept="image/*"
+                                                                    onChange={(e) => handleImageUpload('img', e.target.files[0], true, idx)}
+                                                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                                                />
+                                                                <button className="bg-white p-2.5 rounded-full text-sukoon-charcoal shadow-lg hover:bg-sukoon-clay hover:text-white transition-all"><Upload size={14} /></button>
+                                                            </div>
+                                                            <button onClick={() => handleCategoryChange(idx, 'img', '')} className="bg-white p-2.5 rounded-full text-sukoon-charcoal shadow-lg hover:bg-red-50 hover:text-red-500 transition-all"><X size={14} /></button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -379,6 +530,11 @@ const ManageContent = () => {
                                 exit={{ opacity: 0, x: 10 }}
                                 transition={{ duration: 0.3 }}
                             >
+                                {errorMessage && (
+                                    <div className="mb-8 p-4 bg-red-50 border border-red-100 flex items-center gap-3 text-red-600 text-[10px] uppercase tracking-widest font-bold">
+                                        <Info size={14} /> {errorMessage}
+                                    </div>
+                                )}
                                 {renderEditor()}
 
                                 <div className="mt-16 pt-12 border-t border-sukoon-charcoal border-opacity-5 flex justify-between items-center">
@@ -442,6 +598,20 @@ const ManageContent = () => {
                             <li>• Focus on human-to-human interaction.</li>
                             <li>• Keep text segments short and impactful.</li>
                         </ul>
+                    </div>
+
+                    <div className="bg-red-50 p-10 border border-red-100 space-y-4">
+                        <div className="flex items-center gap-4 mb-4">
+                            <ImageIcon size={16} className="text-red-600" />
+                            <h4 className="text-[10px] uppercase tracking-[0.3em] font-bold text-red-600">CORS Troubleshooting</h4>
+                        </div>
+                        <p className="text-[10px] font-medium leading-relaxed text-red-800 opacity-80">
+                            If uploads fail with a "CORS" error, run this in your local terminal to enable uploads:
+                        </p>
+                        <code className="block bg-white p-3 text-[9px] font-mono break-all border border-red-100 text-red-900">
+                            gsutil cors set cors.json gs://{import.meta.env.VITE_FIREBASE_STORAGE_BUCKET}
+                        </code>
+                        <p className="text-[9px] italic text-red-700"> Requires Google Cloud SDK (gsutil) installed on your machine. </p>
                     </div>
                 </div>
             </div>
