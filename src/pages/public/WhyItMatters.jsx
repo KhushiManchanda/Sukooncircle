@@ -68,7 +68,7 @@ const WhyItMatters = () => {
                             <div className={`md:col-span-5 ${idx % 2 === 0 ? 'md:order-1' : 'md:order-2 md:col-start-8'}`}>
                                 <div className="aspect-[4/5] bg-sukoon-charcoal overflow-hidden group rounded-[40px] md:rounded-[100px] shadow-2xl">
                                     <img
-                                        src={idx === 0 ? "/images/expression.png" : idx === 1 ? "/images/movement.png" : "/images/hero.png"}
+                                        src={idx === 0 ? "/images/expression.png" : idx === 1 ? "/images/movement.png" : idx === 2 ? "/images/aesthetic.png" : "/images/irl.png"}
                                         alt={principle.title}
                                         className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110"
                                     />
